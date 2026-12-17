@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi[standard]>=0.168.2",
+    "openai>=3.72.0",
+    "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "python-dotenv>=1.2.4",
     "scikit-learn>=1.9.1",

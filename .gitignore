@@ -1,0 +1,17 @@
+
+# Environments and secrets
+.venv/
+.env
+
+# Python noise
+__pycache__/
+*.py[cod]
+
+# Data and model weights — too big for GitHub
+data/
+models/
+*.pt
+*.bin
+*.onnx
+*.safetensors
+mlruns/

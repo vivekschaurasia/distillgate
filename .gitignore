@@ -15,3 +15,6 @@ models/
 *.onnx
 *.safetensors
 mlruns/
+
+
+src/distillgate/temp.py

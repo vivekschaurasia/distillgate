@@ -61,7 +61,7 @@ At 20 h/week → **~9 weeks**. At 12 h/week → **~15 weeks**.
   *Done when:* a sensible query returns a sensible chunk at rank 1 or 2.
 
 - [ ] **P0.6 — 200 routing examples + a tiny router** (3–4 h)
-  Generate 200 labeled queries across your 4 classes with an LLM. Fine-tune ModernBERT-base for 2 epochs. Accuracy will be mediocre. Fine.
+  Generate 200 labeled queries across your 4 classes -- `rag_search` / `sql_lookup` / `direct_answer` / `refuse_out_of_scope` -- with an LLM. Fine-tune ModernBERT-base for 2 epochs. Accuracy will be mediocre. Fine.
   *Done when:* `python train_router.py` finishes and prints a dev accuracy number from real data.
 
 - [ ] **P0.7 — One endpoint that ties it together** (2–3 h)
@@ -372,12 +372,14 @@ Open these as **real PRs** and screenshot every verdict.
 
 | # | Decision | Default if you don't decide | Decide by |
 |---|---|---|---|
-| D1 | Keep or cut the `sql_lookup` tool class | **Keep** (4 classes, per spec) | End of Phase 0 |
+| D1 | ~~Keep or cut the `sql_lookup` tool class~~ | **SETTLED: REQUIRED** -- 4 classes, per spec. Not a permitted cut. | Closed 2026-12-21 |
 | D2 | Teacher LLM provider + budget ceiling | Pick one, cap at $80 | P1.7 |
 | D3 | Hand-label 300–500 holdout examples yourself? | **Recommended** — kills the "teacher-graded exam" objection | Phase 2 |
 | D4 | ListNet vs pairwise margin for reranking | Pairwise margin (simpler, nearly as good) | P2.8 |
 
-> **On D1:** cutting `sql_lookup` to three classes costs almost no portfolio signal and removes a whole subsystem. If you hit week 6 and are behind, cut it then — the router architecture doesn't change, only the label set.
+> **On D1 (settled 2026-12-21):** `sql_lookup` is a **required** tool class, not an optional cut. The four router classes are `rag_search` / `sql_lookup` / `direct_answer` / `refuse_out_of_scope`, and all four ship. Falling behind schedule is not a reason to drop it -- cut scope elsewhere.
+>
+> **Open gap this creates:** P3.4 assumes `sql_lookup` executes SQL against an orders schema, but no Phase 1 task builds that schema, seeds it, or labels SQL queries. Decide where that work lands before Phase 1 ends.
 
 ---
 

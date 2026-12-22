@@ -30,6 +30,8 @@ Three components, one pipeline:
 | 2 | **Reranker** (gte-reranker-modernbert-base) | Cross-encodes (query, chunk) pairs from hybrid retrieval, reorders top-20 → top-5. Low top-1 score → refuse instead of hallucinating. |
 | 3 | **The Gate** (GitHub Actions) | Evaluates every candidate checkpoint/threshold/prompt on accuracy, nDCG, refusal, calibration, p95 latency, and cost. Blocks the merge on statistically significant regression. |
 
+**All four router classes are required.** None may be cut; see D1 in `PHASES.md`.
+
 **Domain:** E-commerce / FinTech customer-ops assistant (policy & product questions via RAG, order/inventory metrics via SQL tool, refusal for out-of-scope and adversarial prompts).
 
 ---

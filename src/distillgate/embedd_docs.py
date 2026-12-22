@@ -12,9 +12,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
-
-MODEL_NAME = "thenlper/gte-base"   # symmetric, no prefix
-EXPECTED_DIM = 768                 # must match chunks.embedding vector(768)
+from distillgate.config import MODEL_NAME, EXPECTED_DIM
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INPUT_PATH = REPO_ROOT / "data" / "interim" / "chunks.jsonl"

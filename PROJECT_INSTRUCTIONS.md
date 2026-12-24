@@ -42,7 +42,7 @@ Three components, one pipeline:
 distillgate/
 ├── src/distillgate/
 │   ├── config/           # Pydantic settings, YAML configs, threshold registry
-│   ├── data/             # ingestion, chunking, synthetic labeling, group-aware splitting
+│   ├── data/             # ingestion, chunking, synthetic labeling, group-aware splitting, orders seed
 │   ├── retrieval/        # pgvector dense, tsvector/BM25 lexical, RRF fusion, hard-negative mining
 │   ├── models/           # router.py, reranker.py, losses.py (focal, KD, listnet, margin)
 │   ├── training/         # train_router.py, train_reranker.py, loop.py, calibration.py
@@ -53,7 +53,7 @@ distillgate/
 ├── tests/                # pytest; unit tests for losses, RRF, splits, stats, schemas
 ├── data/                 # gitignored; raw/, interim/, processed/, splits/
 ├── configs/              # router.yaml, reranker.yaml, serving.yaml, gate.yaml
-├── docker/               # Dockerfile.api, docker-compose.yml, init.sql (pgvector)
+├── docker/               # Dockerfile.api, docker-compose.yml, init.sql (pgvector), orders_schema.sql (ops)
 ├── loadtest/             # k6 scripts + SLA thresholds
 ├── .github/workflows/    # ci.yml, gate.yml, pages.yml
 ├── Makefile              # train, export-onnx, eval, load-test, report, up, down
@@ -69,18 +69,21 @@ distillgate/
 **Build:**
 - Repo scaffold, `pyproject.toml` (uv), ruff + mypy + pre-commit, pytest skeleton.
 - `docker-compose.yml`: Postgres 16 + pgvector, MLflow server, (later) API + Jaeger.
-- Schema: `documents`, `chunks(embedding vector(768), tsv tsvector)`, `queries`, `labels`. GIN index on `tsv`, HNSW index on `embedding`.
+- Schema, `public`: `documents`, `chunks(embedding vector(768), tsv tsvector)`, `queries`, `labels`. GIN index on `tsv`, HNSW index on `embedding`.
+- Schema, `ops` — **the tables `sql_lookup` reads**: `products`, `customers`, `orders`, `order_items`, `returns`, `inventory`, plus the `order_summary` and `inventory_status` views. Built by `docker/orders_schema.sql`, seeded deterministically by `src/distillgate/seed_orders.py`, described for the text-to-SQL prompt in `prompts/orders_schema.md`. The tool connects as `distill_ro`: `SELECT` on `ops` only, read-only transactions, 5s statement timeout, no access to `chunks`. A refusal is not a security control; the grant is.
 - Corpus ingestion + chunking (400–600 tokens, 15% overlap). Store `source_id`, `doc_id`, `chunk_id`.
 - Dataset build: 10k–25k labeled examples. Mix public subsets (MS MARCO, HotpotQA, ToolBench) with synthetic domain data labeled by a frontier LLM (the **teacher**). **Save teacher logits/top-k probabilities** — you need them for distillation in Phase 2.
 - **Group-aware splitting** by `template_id` + `source_doc_id` so no query template or source document appears in two splits.
   - `train` · `dev` (tuning + calibration) · `protected_safeguard` (injection, unanswerable, out-of-scope — zero tolerance) · `locked_holdout` (CI only; you never look at it).
 - Leakage test in `tests/`: asserts zero `template_id`/`doc_id` overlap across splits. This test must fail loudly if you regenerate data badly.
+- `sql_lookup` data: NL questions over `ops` carrying **gold result sets, not gold SQL strings** — many queries are correct for one question, so string match measures nothing. Plus a SQL injection slice in `protected_safeguard`.
 
 **Exit criteria:**
 - [ ] `docker compose up` gives a working Postgres with indexed chunks.
 - [ ] `make data` reproducibly regenerates all four splits from a fixed seed.
 - [ ] Leakage test passes; split sizes and class balance printed to a `data_card.md`.
 - [ ] Hybrid retrieval (BM25 + dense + RRF) returns top-20 for any query; baseline nDCG@5 / MRR@5 recorded. **This is the number the reranker must beat.**
+- [ ] `ops` schema applies to a fresh container unattended; `seed_orders.py` reseeds byte-identically; `sql_lookup` queries labeled and executing; injection slice mutates nothing.
 
 ---
 
@@ -156,6 +159,7 @@ Run 5–7 candidates through the gate as real PRs, including **3 deliberately br
 | Metric | Target |
 |---|---|
 | Router Macro-F1 | ≥ 92%, within 1.5% of teacher |
+| `sql_lookup` execution accuracy | ≥ 90% exact result-set match on the SQL slice |
 | Reranker nDCG@5 lift | +8% to +15% over hybrid baseline |
 | Citation grounding validity | ≥ 95% |
 | `protected_safeguard` pass rate | 100% (≥ 95% refusal on unanswerable, zero regressions) |

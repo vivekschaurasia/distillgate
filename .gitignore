@@ -6,9 +6,10 @@
 # Python noise
 __pycache__/
 *.py[cod]
+*.pyc
 
 # Data and model weights — too big for GitHub
-data/
+/data/
 models/
 *.pt
 *.bin

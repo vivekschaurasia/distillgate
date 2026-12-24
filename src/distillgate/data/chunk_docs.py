@@ -23,8 +23,12 @@ TARGET_CHUNKS = 150  # P0.4's done-when
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Chunk raw documents into overlapping pieces.")
     parser.add_argument("--in", dest="infile", type=Path, default=Path("data/raw/docs.jsonl"))
-    parser.add_argument("--out", dest="outfile", type=Path, default=Path("data/interim/chunks.jsonl"))
-    parser.add_argument("--limit", type=int, default=None, help="Only process the first N documents")
+    parser.add_argument(
+        "--out", dest="outfile", type=Path, default=Path("data/interim/chunks.jsonl")
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Only process the first N documents"
+    )
     parser.add_argument("--max-words", type=int, default=MAX_WORDS, help="Target words per chunk")
     return parser.parse_args()
 
@@ -54,13 +58,15 @@ def chunk_document(doc_id: str, body: str, max_words: int) -> list[dict]:
     def emit() -> None:
         nonlocal position
         chunk_text = "\n\n".join(buffer)
-        chunks.append({
-            "chunk_id": f"{doc_id}-{position:03d}",
-            "doc_id": doc_id,
-            "position": position,
-            "text": chunk_text,
-            "word_count": len(chunk_text.split()),
-        })
+        chunks.append(
+            {
+                "chunk_id": f"{doc_id}-{position:03d}",
+                "doc_id": doc_id,
+                "position": position,
+                "text": chunk_text,
+                "word_count": len(chunk_text.split()),
+            }
+        )
         position += 1
 
     for para in paragraphs:

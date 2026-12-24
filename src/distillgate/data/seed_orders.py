@@ -49,8 +49,7 @@ STATUS_WEIGHTS = (0.04, 0.04, 0.09, 0.69, 0.09, 0.05)
 PAYMENT_METHODS = ("card", "paypal", "apple_pay", "google_pay")
 PAYMENT_WEIGHTS = (0.58, 0.22, 0.12, 0.08)
 
-RETURN_REASONS = ("faulty", "changed_mind", "wrong_item",
-                  "damaged_in_transit", "late_delivery")
+RETURN_REASONS = ("faulty", "changed_mind", "wrong_item", "damaged_in_transit", "late_delivery")
 RETURN_WEIGHTS = (0.26, 0.44, 0.12, 0.13, 0.05)
 
 RESTOCKING_RATE = 0.15  # opened + not faulty, per the world brief
@@ -60,36 +59,90 @@ EXPRESS_FEE = 12.95
 
 LINES: dict[str, tuple[str, list[str], tuple[float, float]]] = {
     # product_line: (sku code, name pool, price range)
-    "kitchen": ("KIT", [
-        "Countertop Blender", "Immersion Blender", "Electric Kettle",
-        "Gooseneck Kettle", "Burr Coffee Grinder", "Blade Coffee Grinder",
-        "Compact Air Fryer", "Dual-Basket Air Fryer", "Milk Frother",
-        "Food Processor", "Stand Mixer", "Rice Cooker",
-        "Espresso Machine", "Toaster Oven", "Sous Vide Stick",
-    ], (24.0, 329.0)),
-    "audio": ("AUD", [
-        "Portable Bluetooth Speaker", "Waterproof Shower Speaker",
-        "Party Bluetooth Speaker", "Over-Ear Headphones",
-        "Noise-Cancelling Headphones", "Studio Monitor Headphones",
-        "Compact Soundbar", "Soundbar with Subwoofer", "Desktop Speakers",
-        "Bookshelf Speaker Pair", "Wireless Earbuds", "Sport Earbuds",
-        "Turntable Preamp", "USB Microphone", "Headphone Amplifier",
-    ], (29.0, 449.0)),
-    "smart_home": ("SMT", [
-        "Smart Thermostat", "Thermostat Room Sensor", "Door Contact Sensor",
-        "Window Sensor Pack", "Motion Sensor", "Smart Plug",
-        "Outdoor Smart Plug", "Smart Power Strip", "Water Leak Sensor",
-        "Smart Light Switch", "Smart Dimmer", "Door Chime",
-        "Hub Bridge", "Temperature Sensor Pack", "Smart Lock Keypad",
-    ], (18.0, 269.0)),
-    "personal_care": ("PER", [
-        "Rotary Electric Shaver", "Foil Electric Shaver", "Beard Trimmer",
-        "Hair Clipper Set", "Ionic Hair Dryer", "Compact Travel Hair Dryer",
-        "Diffuser Hair Dryer", "Sonic Electric Toothbrush",
-        "Kids Electric Toothbrush", "Water Flosser", "Facial Cleansing Brush",
-        "Nose and Ear Trimmer", "Hair Straightener", "Curling Wand",
-        "Body Groomer",
-    ], (19.0, 189.0)),
+    "kitchen": (
+        "KIT",
+        [
+            "Countertop Blender",
+            "Immersion Blender",
+            "Electric Kettle",
+            "Gooseneck Kettle",
+            "Burr Coffee Grinder",
+            "Blade Coffee Grinder",
+            "Compact Air Fryer",
+            "Dual-Basket Air Fryer",
+            "Milk Frother",
+            "Food Processor",
+            "Stand Mixer",
+            "Rice Cooker",
+            "Espresso Machine",
+            "Toaster Oven",
+            "Sous Vide Stick",
+        ],
+        (24.0, 329.0),
+    ),
+    "audio": (
+        "AUD",
+        [
+            "Portable Bluetooth Speaker",
+            "Waterproof Shower Speaker",
+            "Party Bluetooth Speaker",
+            "Over-Ear Headphones",
+            "Noise-Cancelling Headphones",
+            "Studio Monitor Headphones",
+            "Compact Soundbar",
+            "Soundbar with Subwoofer",
+            "Desktop Speakers",
+            "Bookshelf Speaker Pair",
+            "Wireless Earbuds",
+            "Sport Earbuds",
+            "Turntable Preamp",
+            "USB Microphone",
+            "Headphone Amplifier",
+        ],
+        (29.0, 449.0),
+    ),
+    "smart_home": (
+        "SMT",
+        [
+            "Smart Thermostat",
+            "Thermostat Room Sensor",
+            "Door Contact Sensor",
+            "Window Sensor Pack",
+            "Motion Sensor",
+            "Smart Plug",
+            "Outdoor Smart Plug",
+            "Smart Power Strip",
+            "Water Leak Sensor",
+            "Smart Light Switch",
+            "Smart Dimmer",
+            "Door Chime",
+            "Hub Bridge",
+            "Temperature Sensor Pack",
+            "Smart Lock Keypad",
+        ],
+        (18.0, 269.0),
+    ),
+    "personal_care": (
+        "PER",
+        [
+            "Rotary Electric Shaver",
+            "Foil Electric Shaver",
+            "Beard Trimmer",
+            "Hair Clipper Set",
+            "Ionic Hair Dryer",
+            "Compact Travel Hair Dryer",
+            "Diffuser Hair Dryer",
+            "Sonic Electric Toothbrush",
+            "Kids Electric Toothbrush",
+            "Water Flosser",
+            "Facial Cleansing Brush",
+            "Nose and Ear Trimmer",
+            "Hair Straightener",
+            "Curling Wand",
+            "Body Groomer",
+        ],
+        (19.0, 189.0),
+    ),
 }
 
 
@@ -117,15 +170,17 @@ def build_products(rng: random.Random) -> list[Product]:
                 if num not in used:
                     used.add(num)
                     break
-            products.append(Product(
-                sku=f"KS-{code}-{num}",
-                name=names[i % len(names)],
-                line=line,
-                price=money(rng.uniform(lo, hi)),
-                # Anything that touches skin is unreturnable once opened.
-                hygiene_sealed=(line == "personal_care" and rng.random() < 0.8),
-                discontinued=(rng.random() < 0.08),
-            ))
+            products.append(
+                Product(
+                    sku=f"KS-{code}-{num}",
+                    name=names[i % len(names)],
+                    line=line,
+                    price=money(rng.uniform(lo, hi)),
+                    # Anything that touches skin is unreturnable once opened.
+                    hygiene_sealed=(line == "personal_care" and rng.random() < 0.8),
+                    discontinued=(rng.random() < 0.08),
+                )
+            )
     return products
 
 
@@ -135,18 +190,21 @@ def build_customers(rng: random.Random) -> list[tuple]:
         region = rng.choices(REGIONS, REGION_WEIGHTS)[0]
         country = rng.choice(REGION_COUNTRIES[region])
         joined = (AS_OF - timedelta(days=rng.randint(30, 2600))).date()
-        rows.append((
-            f"CUST-{i:06d}",
-            region,
-            country,
-            rng.random() < 0.18,   # Kestrel Plus penetration
-            joined,
-        ))
+        rows.append(
+            (
+                f"CUST-{i:06d}",
+                region,
+                country,
+                rng.random() < 0.18,  # Kestrel Plus penetration
+                joined,
+            )
+        )
     return rows
 
 
-def build_orders(rng: random.Random, products: list[Product],
-                 customers: list[tuple], n_orders: int):
+def build_orders(
+    rng: random.Random, products: list[Product], customers: list[tuple], n_orders: int
+):
     """Return (orders, order_items, returns)."""
     orders, items, returns = [], [], []
     by_sku = {p.sku: p for p in products}
@@ -200,18 +258,32 @@ def build_orders(rng: random.Random, products: list[Product],
             lead = 1 if tier == "express" else rng.randint(1, 3)
             shipped_at = placed_at + timedelta(days=lead, hours=rng.randint(0, 12))
         if status in ("delivered", "returned"):
+            if shipped_at is None:
+                raise ValueError("Delivered order must have a shipping timestamp")
+
             transit = rng.randint(1, 3) if tier == "express" else rng.randint(2, 7)
+
             delivered_at = shipped_at + timedelta(days=transit, hours=rng.randint(0, 20))
             if delivered_at > AS_OF:
                 delivered_at = AS_OF - timedelta(hours=rng.randint(1, 48))
                 if delivered_at < shipped_at:
                     delivered_at = shipped_at + timedelta(hours=6)
 
-        orders.append((
-            order_id, customer_id, region, status, placed_at, shipped_at,
-            delivered_at, total, money(fee), tier,
-            rng.choices(PAYMENT_METHODS, PAYMENT_WEIGHTS)[0],
-        ))
+        orders.append(
+            (
+                order_id,
+                customer_id,
+                region,
+                status,
+                placed_at,
+                shipped_at,
+                delivered_at,
+                total,
+                money(fee),
+                tier,
+                rng.choices(PAYMENT_METHODS, PAYMENT_WEIGHTS)[0],
+            )
+        )
         items.extend(order_items)
 
         # ---- returns ------------------------------------------------
@@ -220,6 +292,9 @@ def build_orders(rng: random.Random, products: list[Product],
         )
         if not wants_return:
             continue
+
+        if delivered_at is None:
+            raise ValueError("Returned order must have a delivery timestamp")
 
         line = order_items[rng.randrange(len(order_items))]
         _oid, _ln, sku, qty, unit = line
@@ -236,6 +311,9 @@ def build_orders(rng: random.Random, products: list[Product],
                 requested_at = delivered_at + timedelta(hours=4)
 
         goods = money(unit * qty)
+
+        refund: float | None
+
         # Hygiene rule: opened personal care cannot come back unless faulty.
         if product.hygiene_sealed and opened and reason != "faulty":
             rstatus, fee_usd, refund = "rejected", 0.0, 0.0
@@ -255,8 +333,11 @@ def build_orders(rng: random.Random, products: list[Product],
                         rstatus = "requested"
                     refund = None if rstatus != "refunded" else refund
             elif roll < 0.9:
-                rstatus, received_at, refunded_at = "approved", (
-                    requested_at + timedelta(days=rng.randint(1, 6))), None
+                rstatus, received_at, refunded_at = (
+                    "approved",
+                    (requested_at + timedelta(days=rng.randint(1, 6))),
+                    None,
+                )
                 if received_at > AS_OF:
                     received_at, rstatus = None, "requested"
                 refund = None
@@ -264,10 +345,22 @@ def build_orders(rng: random.Random, products: list[Product],
                 rstatus, received_at, refunded_at, refund = "requested", None, None, None
 
         return_seq += 1
-        returns.append((
-            f"KS-RET-{return_seq:05d}", order_id, sku, qty, reason, opened,
-            rstatus, requested_at, received_at, refunded_at, refund, fee_usd,
-        ))
+        returns.append(
+            (
+                f"KS-RET-{return_seq:05d}",
+                order_id,
+                sku,
+                qty,
+                reason,
+                opened,
+                rstatus,
+                requested_at,
+                received_at,
+                refunded_at,
+                refund,
+                fee_usd,
+            )
+        )
 
     return orders, items, returns
 
@@ -277,10 +370,15 @@ def build_inventory(rng: random.Random, products: list[Product]) -> list[tuple]:
     for p in products:
         for warehouse in ("US-EAST", "UK-MID", "EU-CENTRAL"):
             base = 0 if p.discontinued else rng.randint(0, 420)
-            rows.append((
-                p.sku, warehouse, base, rng.choice((10, 20, 20, 35, 50)),
-                AS_OF - timedelta(hours=rng.randint(0, 72)),
-            ))
+            rows.append(
+                (
+                    p.sku,
+                    warehouse,
+                    base,
+                    rng.choice((10, 20, 20, 35, 50)),
+                    AS_OF - timedelta(hours=rng.randint(0, 72)),
+                )
+            )
     return rows
 
 
@@ -292,9 +390,12 @@ def seed(dsn: str, n_orders: int, rng_seed: int, dry_run: bool = False) -> dict[
     inventory = build_inventory(rng, products)
 
     counts = {
-        "products": len(products), "customers": len(customers),
-        "orders": len(orders), "order_items": len(items),
-        "returns": len(returns), "inventory": len(inventory),
+        "products": len(products),
+        "customers": len(customers),
+        "orders": len(orders),
+        "order_items": len(items),
+        "returns": len(returns),
+        "inventory": len(inventory),
     }
     if dry_run:
         return counts
@@ -307,30 +408,34 @@ def seed(dsn: str, n_orders: int, rng_seed: int, dry_run: bool = False) -> dict[
         cur.executemany(
             "INSERT INTO ops.products (sku, name, product_line, unit_price_usd,"
             " hygiene_sealed, discontinued) VALUES (%s,%s,%s,%s,%s,%s)",
-            [(p.sku, p.name, p.line, p.price, p.hygiene_sealed, p.discontinued)
-             for p in products],
+            [(p.sku, p.name, p.line, p.price, p.hygiene_sealed, p.discontinued) for p in products],
         )
         cur.executemany(
             "INSERT INTO ops.customers (customer_id, region, country, kestrel_plus,"
-            " joined_at) VALUES (%s,%s,%s,%s,%s)", customers,
+            " joined_at) VALUES (%s,%s,%s,%s,%s)",
+            customers,
         )
         cur.executemany(
             "INSERT INTO ops.orders (order_id, customer_id, region, status, placed_at,"
             " shipped_at, delivered_at, total_usd, shipping_fee_usd, shipping_tier,"
-            " payment_method) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", orders,
+            " payment_method) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            orders,
         )
         cur.executemany(
             "INSERT INTO ops.order_items (order_id, line_no, sku, qty, unit_price_usd)"
-            " VALUES (%s,%s,%s,%s,%s)", items,
+            " VALUES (%s,%s,%s,%s,%s)",
+            items,
         )
         cur.executemany(
             "INSERT INTO ops.returns (return_id, order_id, sku, qty, reason, opened,"
             " status, requested_at, received_at, refunded_at, refund_usd,"
-            " restocking_fee_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", returns,
+            " restocking_fee_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            returns,
         )
         cur.executemany(
             "INSERT INTO ops.inventory (sku, warehouse, qty_on_hand, reorder_at,"
-            " updated_at) VALUES (%s,%s,%s,%s,%s)", inventory,
+            " updated_at) VALUES (%s,%s,%s,%s,%s)",
+            inventory,
         )
         conn.commit()
     return counts
@@ -338,11 +443,16 @@ def seed(dsn: str, n_orders: int, rng_seed: int, dry_run: bool = False) -> dict[
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Seed the ops (orders) schema.")
-    ap.add_argument("--limit", type=int, default=N_ORDERS,
-                    help=f"number of orders to generate (default {N_ORDERS})")
+    ap.add_argument(
+        "--limit",
+        type=int,
+        default=N_ORDERS,
+        help=f"number of orders to generate (default {N_ORDERS})",
+    )
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    ap.add_argument("--check", action="store_true",
-                    help="build the rows and print counts, write nothing")
+    ap.add_argument(
+        "--check", action="store_true", help="build the rows and print counts, write nothing"
+    )
     ap.add_argument("--dsn", default=os.environ.get("DATABASE_URL"))
     args = ap.parse_args()
 

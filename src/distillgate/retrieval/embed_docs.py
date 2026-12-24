@@ -1,10 +1,11 @@
-#thenlper/gte-base : HuggingFace --> it doesn't need any extra starting text
+# thenlper/gte-base : HuggingFace --> it doesn't need any extra starting text
 """Embed chunk texts and write data/interim/chunks_embedded.jsonl.
 
 thenlper/gte-base — symmetric model (no query/passage prefix), 768 dims.
 Max input length is enforced by the model; longer text is silently truncated,
 so this script counts tokens and warns before embedding.
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -12,9 +13,10 @@ from pathlib import Path
 import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
-from distillgate.config import MODEL_NAME, EXPECTED_DIM
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from distillgate.config import EXPECTED_DIM, MODEL_NAME
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 INPUT_PATH = REPO_ROOT / "data" / "interim" / "chunks.jsonl"
 OUTPUT_PATH = REPO_ROOT / "data" / "interim" / "chunks_embedded.jsonl"
 
@@ -45,13 +47,20 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = SentenceTransformer(MODEL_NAME, device=device)
+
     max_tokens = model.max_seq_length
+
+    if max_tokens is None:
+        raise ValueError("Embedding model has no maximum sequence length")
+
     print(f"model={MODEL_NAME} device={device} max_seq_length={max_tokens}")
 
     # Truncation check — the failure that leaves no trace.
     lengths = [len(model.tokenizer.encode(t)) for t in texts]
     over = [i for i, n in enumerate(lengths) if n > max_tokens]
-    print(f"tokens: max={max(lengths)} mean={sum(lengths) / len(lengths):.0f} over_limit={len(over)}")
+    print(
+        f"tokens: max={max(lengths)} mean={sum(lengths) / len(lengths):.0f} over_limit={len(over)}"
+    )
     if over:
         print(f"WARNING: {len(over)} chunk(s) exceed {max_tokens} tokens and will be cut off.")
         print(f"         first offenders: {over[:5]}")
@@ -76,7 +85,7 @@ def main() -> None:
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as f:
-        for chunk, emb in zip(chunks, embeddings):
+        for chunk, emb in zip(chunks, embeddings, strict=True):
             chunk["embedding"] = emb.tolist()
             f.write(json.dumps(chunk) + "\n")
 

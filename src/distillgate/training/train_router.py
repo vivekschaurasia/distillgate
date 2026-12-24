@@ -5,7 +5,13 @@ import numpy as np
 import torch
 from datasets import Dataset
 from sklearn.metrics import accuracy_score, classification_report, f1_score
-from transformers import AutoModelForSequenceClassification, AutoTokenizer, DataCollatorWithPadding, Trainer, TrainingArguments
+from transformers import (
+    AutoModelForSequenceClassification,
+    AutoTokenizer,
+    DataCollatorWithPadding,
+    Trainer,
+    TrainingArguments,
+)
 
 LABELS = [
     "conversation",
@@ -19,7 +25,7 @@ ID2LABEL = {i: label for i, label in enumerate(LABELS)}
 
 def load_jsonl_dataset(file):
     rows = []
-    with open(file ,"r", encoding="utf-8") as f:
+    with open(file, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -42,8 +48,10 @@ def compute_metrics(eval_pred) -> dict[str, float]:
         "f1_macro": f1_score(labels, preds, average="macro"),
     }
 
+
 MODEL_ID = "answerdotai/ModernBERT-base"
 OUTPUT_DIR = Path("models/router")
+
 
 def main():
     # 1. Load train / val / test splits

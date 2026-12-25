@@ -1,15 +1,13 @@
 import json
-from pathlib import Path
 
-from dotenv import load_dotenv
 from openai import OpenAI
 from pydantic import BaseModel
 
-load_dotenv()
+from distillgate.config import get_settings
+from distillgate.config.settings import RouterExamplesConfig
 
-MODEL = "gpt-4o-mini"
-client = OpenAI()
-
+# Prompt text, keyed by label. The label list itself lives in
+# configs/router.yaml; main() refuses to run if the two disagree.
 CLASSES = {
     "conversation": (
         "Casual greetings, small talk, thanks, or sign-offs with no task or question "
@@ -30,10 +28,6 @@ CLASSES = {
     ),
 }
 
-TARGET_PER_CLASS = 50
-BATCH_SIZE = 10
-OUT_PATH = Path("data/synthetic_examples.jsonl")
-
 STYLES = [
     "short and casual (5-8 words)",
     "detailed with extra context",
@@ -47,19 +41,22 @@ class Batch(BaseModel):
     examples: list[str]
 
 
-def generate_for_class(label: str, description: str, target: int) -> list[dict]:
+def generate_for_class(
+    client: OpenAI, cfg: RouterExamplesConfig, label: str, description: str
+) -> list[dict]:
+    target = cfg.target_per_class
     seen: set[str] = set()
     rows: list[dict] = []
     batch_idx = 0
-    max_batches = 20  # safety cap against infinite loops
 
-    while len(rows) < target and batch_idx < max_batches:
+    # max_batches is a safety cap against infinite loops
+    while len(rows) < target and batch_idx < cfg.max_batches:
         style = STYLES[batch_idx % len(STYLES)]
-        needed = min(BATCH_SIZE, target - len(rows))
+        needed = min(cfg.batch_size, target - len(rows))
 
         resp = client.beta.chat.completions.parse(
-            model=MODEL,
-            temperature=0.9,
+            model=cfg.model,
+            temperature=cfg.temperature,
             response_format=Batch,
             messages=[
                 {
@@ -98,18 +95,30 @@ def generate_for_class(label: str, description: str, target: int) -> list[dict]:
 
 
 def main() -> None:
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    settings = get_settings()
+    cfg = settings.data.router_examples
+    out_path = settings.paths.router_examples
+    labels = settings.router.labels
+
+    if set(labels) != set(CLASSES):
+        raise SystemExit(
+            f"router.labels {labels} and the CLASSES descriptions {list(CLASSES)} disagree. "
+            "Update CLASSES in this file to match configs/router.yaml."
+        )
+
+    client = OpenAI(api_key=settings.require_openai_api_key())
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     all_rows: list[dict] = []
 
-    for label, desc in CLASSES.items():
-        print(f"Generating {TARGET_PER_CLASS} examples for '{label}'...")
-        all_rows.extend(generate_for_class(label, desc, TARGET_PER_CLASS))
+    for label in labels:
+        print(f"Generating {cfg.target_per_class} examples for '{label}'...")
+        all_rows.extend(generate_for_class(client, cfg, label, CLASSES[label]))
 
-    with OUT_PATH.open("w", encoding="utf-8") as f:
+    with out_path.open("w", encoding="utf-8") as f:
         for row in all_rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    print(f"Saved {len(all_rows)} examples to {OUT_PATH}")
+    print(f"Saved {len(all_rows)} examples to {out_path}")
 
 
 if __name__ == "__main__":

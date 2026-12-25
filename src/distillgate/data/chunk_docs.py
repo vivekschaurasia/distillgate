@@ -1,12 +1,11 @@
 """
 Chunk the raw corpus into retrieval-sized pieces.
 
-Run from the REPO ROOT -- every path below is relative to the working directory:
+    uv run python -m distillgate.data.chunk_docs
+    uv run python -m distillgate.data.chunk_docs --limit 5
 
-    uv run python src/distillgate/chunk_docs.py
-    uv run python src/distillgate/chunk_docs.py --limit 5
-
-Reads data/raw/docs.jsonl, writes data/interim/chunks.jsonl.
+Reads paths.raw_docs, writes paths.chunks (configs/paths.yaml). Chunk size comes
+from data.chunking in configs/data.yaml. The flags override the config for one run.
 Costs nothing to re-run, which is the point of keeping it out of the generator.
 """
 
@@ -16,20 +15,22 @@ import re
 import sys
 from pathlib import Path
 
-MAX_WORDS = 300
-TARGET_CHUNKS = 150  # P0.4's done-when
+from distillgate.config import Settings, get_settings
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(settings: Settings) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Chunk raw documents into overlapping pieces.")
-    parser.add_argument("--in", dest="infile", type=Path, default=Path("data/raw/docs.jsonl"))
-    parser.add_argument(
-        "--out", dest="outfile", type=Path, default=Path("data/interim/chunks.jsonl")
-    )
+    parser.add_argument("--in", dest="infile", type=Path, default=settings.paths.raw_docs)
+    parser.add_argument("--out", dest="outfile", type=Path, default=settings.paths.chunks)
     parser.add_argument(
         "--limit", type=int, default=None, help="Only process the first N documents"
     )
-    parser.add_argument("--max-words", type=int, default=MAX_WORDS, help="Target words per chunk")
+    parser.add_argument(
+        "--max-words",
+        type=int,
+        default=settings.data.chunking.max_words,
+        help="Target words per chunk",
+    )
     return parser.parse_args()
 
 
@@ -93,7 +94,9 @@ def chunk_document(doc_id: str, body: str, max_words: int) -> list[dict]:
 
 
 def main() -> None:
-    args = parse_args()
+    settings = get_settings()
+    args = parse_args(settings)
+    min_total_chunks = settings.data.chunking.min_total_chunks
 
     if not args.infile.exists():
         print(f"Error: '{args.infile}' not found. Run generate_docs.py first.")
@@ -132,9 +135,9 @@ def main() -> None:
         f"{min(counts)}/{sum(counts) // len(counts)}/{max(counts)}) -> {args.outfile}"
     )
 
-    if args.limit is None and len(all_chunks) < TARGET_CHUNKS:
+    if args.limit is None and len(all_chunks) < min_total_chunks:
         print(
-            f"  ! only {len(all_chunks)} chunks, P0.4 wants {TARGET_CHUNKS}+. "
+            f"  ! only {len(all_chunks)} chunks, the config wants {min_total_chunks}+. "
             f"Generate longer documents rather than shrinking --max-words."
         )
 

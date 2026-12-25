@@ -14,11 +14,7 @@ import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
 
-from distillgate.config import EXPECTED_DIM, MODEL_NAME
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-INPUT_PATH = REPO_ROOT / "data" / "interim" / "chunks.jsonl"
-OUTPUT_PATH = REPO_ROOT / "data" / "interim" / "chunks_embedded.jsonl"
+from distillgate.config import get_settings
 
 
 def load_chunks(path: Path, limit: int | None) -> list[dict]:
@@ -37,23 +33,37 @@ def load_chunks(path: Path, limit: int | None) -> list[dict]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None, help="smoke mode: first N chunks")
-    ap.add_argument("--batch-size", type=int, default=64)
+    ap.add_argument(
+        "--batch-size",
+        type=int,
+        default=None,
+        help="default: retrieval.embed_batch_size from the config",
+    )
     args = ap.parse_args()
 
-    chunks = load_chunks(INPUT_PATH, args.limit)
+    settings = get_settings()
+    cfg = settings.retrieval
+    input_path = settings.paths.chunks
+    output_path = settings.paths.chunks_embedded
+    batch_size = args.batch_size if args.batch_size is not None else cfg.embed_batch_size
+
+    chunks = load_chunks(input_path, args.limit)
     if not chunks:
-        raise SystemExit(f"no chunks in {INPUT_PATH}")
+        raise SystemExit(f"no chunks in {input_path}")
     texts = [c["text"] for c in chunks]
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = SentenceTransformer(MODEL_NAME, device=device)
+    model = SentenceTransformer(cfg.embedding_model, device=device)
 
     max_tokens = model.max_seq_length
 
     if max_tokens is None:
         raise ValueError("Embedding model has no maximum sequence length")
 
-    print(f"model={MODEL_NAME} device={device} max_seq_length={max_tokens}")
+    print(
+        f"model={cfg.embedding_model} device={device} "
+        f"max_seq_length={max_tokens} batch_size={batch_size}"
+    )
 
     # Truncation check — the failure that leaves no trace.
     lengths = [len(model.tokenizer.encode(t)) for t in texts]
@@ -67,21 +77,21 @@ def main() -> None:
 
     embeddings = model.encode(
         texts,
-        batch_size=args.batch_size,
+        batch_size=batch_size,
         normalize_embeddings=True,
         convert_to_numpy=True,
         show_progress_bar=True,
     ).astype(np.float32)
 
     # Verify before writing anything.
-    assert embeddings.shape == (len(chunks), EXPECTED_DIM), f"got {embeddings.shape}"
+    assert embeddings.shape == (len(chunks), cfg.embedding_dim), f"got {embeddings.shape}"
     norms = np.linalg.norm(embeddings, axis=1)
     assert np.allclose(norms, 1.0, atol=1e-3), f"norms {norms.min():.4f}..{norms.max():.4f}"
     print(f"embeddings shape={embeddings.shape} dtype={embeddings.dtype} norm={norms.mean():.4f}")
 
-    out_path = OUTPUT_PATH
+    out_path = output_path
     if args.limit is not None:
-        out_path = OUTPUT_PATH.with_suffix(f".smoke{args.limit}.jsonl")
+        out_path = output_path.with_suffix(f".smoke{args.limit}.jsonl")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as f:

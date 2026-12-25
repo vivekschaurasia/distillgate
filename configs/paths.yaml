@@ -1,0 +1,9 @@
+# Where files live. Relative paths are anchored to the repo root, so scripts
+# behave the same from any working directory.
+paths:
+  raw_docs: data/raw/docs.jsonl
+  chunks: data/interim/chunks.jsonl
+  chunks_embedded: data/interim/chunks_embedded.jsonl
+  world_brief: prompts/world_brief.md
+  router_examples: data/synthetic_examples.jsonl
+  splits_dir: data/splits

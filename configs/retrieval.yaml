@@ -1,0 +1,7 @@
+# Embedding model and dense search.
+retrieval:
+  embedding_model: thenlper/gte-base
+  # Must match the vector(768) column in docker/init.sql.
+  embedding_dim: 768
+  embed_batch_size: 64
+  top_k: 10

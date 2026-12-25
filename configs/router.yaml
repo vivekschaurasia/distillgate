@@ -1,0 +1,23 @@
+# Router model and training.
+router:
+  model_id: answerdotai/ModernBERT-base
+  output_dir: models/router
+  max_seq_len: 256
+
+  # Phase 0 label set. P1.6 replaces it with the four spec classes:
+  # rag_search / sql_lookup / direct_answer / refuse_out_of_scope.
+  # The order is the class index, so changing it invalidates old checkpoints.
+  labels:
+    - conversation
+    - clarification
+    - direct_answer
+    - retrieval_required
+
+  learning_rate: 0.00003
+  train_batch_size: 8
+  eval_batch_size: 16
+  epochs: 5
+  weight_decay: 0.01
+  warmup_steps: 10
+  save_total_limit: 2
+  seed: 42

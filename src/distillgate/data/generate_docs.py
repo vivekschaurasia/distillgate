@@ -1,14 +1,21 @@
 """
 Generate the Phase 0 synthetic corpus for Kestrel Supply Co.
 
-Run from the REPO ROOT -- every path below is relative to the working directory:
-
     # First time testing (cheap: only generates 2 docs)
-    uv run python src/distillgate/generate_docs.py --limit 2
+    uv run python -m distillgate.data.generate_docs --limit 2
 
     # If you run it again right away, it refuses because the file exists.
     # To actually overwrite it and generate all 50:
-    uv run python src/distillgate/generate_docs.py --force
+    uv run python -m distillgate.data.generate_docs --force
+
+The model, word limits and docs-per-call come from data.generation in
+configs/data.yaml. Two of those are worth knowing the reason for:
+
+- min_words / max_words: bodies have to be long enough to split into ~3 chunks
+  each, or "150+ chunks from 50 documents" is arithmetically unreachable.
+- max_docs_per_call: asking for six documents in one response makes the model
+  ration its output budget across them -- every body comes back at ~400 words
+  regardless of what the prompt says. Keep it at 1 or 2.
 """
 
 # importing the library
@@ -17,26 +24,11 @@ import json
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
 from openai import OpenAI
 from openai.types.shared_params.response_format_json_schema import JSONSchema
 
-# Pulls OPENAI_API_KEY out of .env and into the environment, which is where
-# OpenAI() looks for it. Without this the client raises an auth error.
-load_dotenv()
-
-MODEL = "gpt-4o-mini"
-
-# Bodies have to be long enough to split into ~3 chunks each, or P0.4's
-# "150+ chunks from 50 documents" target is arithmetically unreachable.
-MIN_WORDS = 700
-MAX_WORDS = 900
-
-# Asking for six documents in one response makes the model ration its output
-# budget across them -- every body comes back at ~400 words regardless of what
-# the prompt says. Two per call is enough to keep each one full length.
-MAX_DOCS_PER_CALL = 1
-
+from distillgate.config import Settings, get_settings
+from distillgate.config.settings import GenerationConfig
 
 # Angles are separated by semicolons, one angle per document, and the count of
 # angles in each row matches the document count. Every angle is consistent with
@@ -113,46 +105,48 @@ BATCH_PLAN = [
 # Total: 6 + 6 + 5 + 6 + 4 + 6 + 6 + 4 + 4 + 3 = 50 documents
 
 
-SCHEMA: JSONSchema = {
-    "name": "doc_batch",
-    "strict": True,
-    "schema": {
-        "type": "object",
-        "properties": {
-            "documents": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "title": {"type": "string"},
-                        "source": {"type": "string"},
-                        "body": {
-                            "type": "string",
-                            "description": (
-                                f"The full document text: at least {MIN_WORDS} words, "
-                                f"at most {MAX_WORDS}, across 6-9 paragraphs separated "
-                                f"by blank lines. Never a summary or an outline."
-                            ),
+def build_schema(cfg: GenerationConfig) -> JSONSchema:
+    """The response schema. A function because the word limits come from config."""
+    return {
+        "name": "doc_batch",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "documents": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string"},
+                            "source": {"type": "string"},
+                            "body": {
+                                "type": "string",
+                                "description": (
+                                    f"The full document text: at least {cfg.min_words} words, "
+                                    f"at most {cfg.max_words}, across 6-9 paragraphs separated "
+                                    f"by blank lines. Never a summary or an outline."
+                                ),
+                            },
                         },
+                        "required": ["title", "source", "body"],
+                        "additionalProperties": False,
                     },
-                    "required": ["title", "source", "body"],
-                    "additionalProperties": False,
-                },
-            }
+                }
+            },
+            "required": ["documents"],
+            "additionalProperties": False,
         },
-        "required": ["documents"],
-        "additionalProperties": False,
-    },
-}
+    }
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(settings: Settings) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate synthetic company docs into JSONL.")
     parser.add_argument(
-        "--out", type=Path, default=Path("data/raw/docs.jsonl"), help="Output JSONL path"
+        "--out", type=Path, default=settings.paths.raw_docs, help="Output JSONL path"
     )
     parser.add_argument(
-        "--brief", type=Path, default=Path("prompts/world_brief.md"), help="Path to the world brief"
+        "--brief", type=Path, default=settings.paths.world_brief, help="Path to the world brief"
     )
     parser.add_argument(
         "--limit", type=int, default=None, help="Max number of documents to generate"
@@ -164,7 +158,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def generate_batch(
-    client: OpenAI, world_brief: str, category: str, angles: list[str]
+    client: OpenAI, cfg: GenerationConfig, world_brief: str, category: str, angles: list[str]
 ) -> list[dict]:
     numbered = "\n".join(f"{i + 1}. {angle}" for i, angle in enumerate(angles))
     user_prompt = (
@@ -172,8 +166,8 @@ def generate_batch(
         f"one per angle below:\n\n{numbered}\n\n"
         f"Each document needs a clear title, a realistic source path "
         f"(e.g. help_center/{category}/...), and a body.\n\n"
-        f"LENGTH IS A HARD REQUIREMENT. Every body must be between {MIN_WORDS} and "
-        f"{MAX_WORDS} words, across 6-9 paragraphs separated by blank lines. Write the "
+        f"LENGTH IS A HARD REQUIREMENT. Every body must be between {cfg.min_words} and "
+        f"{cfg.max_words} words, across 6-9 paragraphs separated by blank lines. Write the "
         f"documents out in full: cover the procedure step by step, give concrete worked "
         f"examples with SKUs and amounts, spell out the regional differences, and name the "
         f"edge cases. Do not summarise, do not abbreviate, do not use bullet lists as a "
@@ -183,13 +177,13 @@ def generate_batch(
     )
 
     response = client.chat.completions.create(
-        model=MODEL,
+        model=cfg.model,
         messages=[
             {"role": "system", "content": world_brief},
             {"role": "user", "content": user_prompt},
         ],
-        response_format={"type": "json_schema", "json_schema": SCHEMA},
-        max_completion_tokens=8000,
+        response_format={"type": "json_schema", "json_schema": build_schema(cfg)},
+        max_completion_tokens=cfg.max_completion_tokens,
     )
 
     content = response.choices[0].message.content
@@ -202,7 +196,9 @@ def generate_batch(
 
 
 def main() -> None:
-    args = parse_args()
+    settings = get_settings()
+    cfg = settings.data.generation
+    args = parse_args(settings)
 
     # 1. Safety check: refuse to overwrite unless --force is passed
     if args.out.exists() and not args.force:
@@ -215,7 +211,7 @@ def main() -> None:
 
     world_brief = args.brief.read_text(encoding="utf-8").strip()
 
-    client = OpenAI()  # reads OPENAI_API_KEY, loaded from .env above
+    client = OpenAI(api_key=settings.require_openai_api_key())
     records: list[dict] = []
     doc_num = 1
 
@@ -227,8 +223,8 @@ def main() -> None:
 
         # 2. Split each category into small calls. One big call per category
         #    makes the model compress every body to roughly 400 words.
-        for start in range(0, len(angle_list), MAX_DOCS_PER_CALL):
-            group = angle_list[start : start + MAX_DOCS_PER_CALL]
+        for start in range(0, len(angle_list), cfg.max_docs_per_call):
+            group = angle_list[start : start + cfg.max_docs_per_call]
 
             if args.limit is not None:
                 remaining = args.limit - len(records)
@@ -237,7 +233,7 @@ def main() -> None:
                 group = group[:remaining]
 
             print(f"Generating {len(group)} '{category}' doc(s)...")
-            docs = generate_batch(client, world_brief, category, group)
+            docs = generate_batch(client, cfg, world_brief, category, group)
 
             if len(docs) < len(group):
                 print(f"  ! model returned {len(docs)} of {len(group)} requested")
@@ -245,8 +241,10 @@ def main() -> None:
             # Slice to the group size in case the model returns an extra item
             for doc in docs[: len(group)]:
                 words = len(doc["body"].split())
-                if words < MIN_WORDS * 0.8:
-                    print(f"  ! doc_{doc_num:04d} came back at {words} words, wanted {MIN_WORDS}+")
+                if words < cfg.min_words * 0.8:
+                    print(
+                        f"  ! doc_{doc_num:04d} came back at {words} words, wanted {cfg.min_words}+"
+                    )
                 records.append(
                     {
                         "id": f"doc_{doc_num:04d}",

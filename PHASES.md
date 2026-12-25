@@ -82,11 +82,11 @@ At 20 h/week → **~10 weeks**. At 12 h/week → **~16 weeks**.
 
 ### 1A. Engineering hygiene
 
-- [ ] **P1.1 — Proper project structure** (2 h)
+- [x] **P1.1 — Proper project structure** (2 h) — *done 2026-12-24*
   `src/distillgate/` layout, `pyproject.toml`, ruff + mypy + pre-commit, `pytest` skeleton, `Makefile` stubs.
   *Done when:* `make lint` and `make test` both run and pass on an empty test suite.
 
-- [ ] **P1.2 — Config system** (2 h)
+- [x] **P1.2 — Config system** (2 h) — *done 2026-12-24*
   Pydantic `BaseSettings` + YAML in `configs/`. Nothing below this line may hardcode a path, threshold, batch size, or model name.
   *Done when:* changing `configs/router.yaml` changes behaviour with no code edit.
 
@@ -168,7 +168,7 @@ At 20 h/week → **~10 weeks**. At 12 h/week → **~16 weeks**.
   and on `public.chunks`. **Verified 2026-12-23.**
 
 - [x] **P1.15 — Seed the orders data** (2 h) — *done 2026-12-23*
-  `src/distillgate/seed_orders.py`. 60 SKUs, 400 customers, 2,000 orders, 3,306
+  `src/distillgate/data/seed_orders.py`. 60 SKUs, 400 customers, 2,000 orders, 3,306
   line items, 240 returns, 180 inventory rows. One seed and a pinned `AS_OF`
   clock drive every value, so reruns are byte-identical. `--limit`, `--seed`,
   `--check` (dry run) and `--dsn` flags. Truncates and reinserts; never appends.

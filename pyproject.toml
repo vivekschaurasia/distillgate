@@ -11,7 +11,9 @@ dependencies = [
     "openai>=3.72.0",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.5",
     "scikit-learn>=1.9.1",
     "sentence-transformers>=6.3.0",
     "torch>=2.16.0",
@@ -52,6 +54,9 @@ indent-style = "space"
 [tool.mypy]
 python_version = "3.11"
 files = ["src", "tests"]
+# Teaches mypy that BaseSettings fills its fields from YAML and .env, so
+# Settings() with no arguments is valid.
+plugins = ["pydantic.mypy"]
 check_untyped_defs = true
 disallow_untyped_defs = false
 warn_unused_ignores = true
@@ -74,5 +79,7 @@ module = [
     "sklearn.*",
     "datasets",
     "datasets.*",
+    "yaml",
+    "yaml.*",
 ]
 ignore_missing_imports = true

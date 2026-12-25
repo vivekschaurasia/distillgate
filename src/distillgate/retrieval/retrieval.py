@@ -1,28 +1,22 @@
 """Find the chunks closest to a question.
 
-uv run python src/distillgate/retrieve.py "can you ship to a PO box?"
-uv run python src/distillgate/retrieve.py "my card was declined" -k 5
+uv run python -m distillgate.retrieval.retrieval "can you ship to a PO box?"
+uv run python -m distillgate.retrieval.retrieval "my card was declined" -k 5
+
+The embedding model and the default k come from configs/retrieval.yaml.
 """
 
 import argparse
 import json
-import os
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 
 import psycopg
 import torch
-from dotenv import load_dotenv
 from pgvector.psycopg import register_vector
 from sentence_transformers import SentenceTransformer
 
-from distillgate.config import MODEL_NAME
-
-load_dotenv()
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-DOCS_PATH = REPO_ROOT / "data" / "raw" / "docs.jsonl"
+from distillgate.config import get_settings
 
 
 @dataclass
@@ -49,7 +43,7 @@ def get_model() -> SentenceTransformer:
     # TODO: return SentenceTransformer(MODEL_NAME, device=device)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    return SentenceTransformer(MODEL_NAME, device=str(device))
+    return SentenceTransformer(get_settings().retrieval.embedding_model, device=str(device))
 
 
 @lru_cache(maxsize=1)
@@ -64,7 +58,7 @@ def get_titles() -> dict[str, str]:
 
     titles = {}
 
-    with open(DOCS_PATH, encoding="utf-8") as file:
+    with open(get_settings().paths.raw_docs, encoding="utf-8") as file:
         for line in file:
             record = json.loads(line)
             titles[record["id"]] = record["title"]
@@ -94,12 +88,19 @@ SEARCH_SQL = """
 """
 
 
-def retrieve(query: str, k: int = 10) -> list[Hit]:
-    """Return the k chunks whose numbers are closest to the question."""
+def retrieve(query: str, k: int | None = None) -> list[Hit]:
+    """Return the k chunks whose numbers are closest to the question.
+
+    k falls back to retrieval.top_k from the config when not given.
+    """
+    settings = get_settings()
+    if k is None:
+        k = settings.retrieval.top_k
+
     vec = embed_query(query)
     titles = get_titles()
 
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+    with psycopg.connect(settings.require_database_url()) as conn:
         register_vector(conn)  # lets psycopg send the numpy array as a vector
         with conn.cursor() as cur:
             cur.execute(SEARCH_SQL, (vec, k))
@@ -133,7 +134,9 @@ def main() -> None:
 
     parser.add_argument("query", type=str)
 
-    parser.add_argument("-k", "--top-k", type=int, default=10)
+    parser.add_argument(
+        "-k", "--top-k", type=int, default=None, help="default: retrieval.top_k from the config"
+    )
 
     args = parser.parse_args()
 

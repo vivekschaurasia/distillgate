@@ -1,0 +1,8 @@
+# The /answer API.
+serving:
+  router_checkpoint: models/router/best
+  chat_model: gpt-4o-mini
+  max_query_tokens: 256
+  default_k: 5 # chunks put in the prompt when the request gives no k
+  # The one router class that triggers retrieval. Must be one of router.labels.
+  retrieval_class: retrieval_required

@@ -2,6 +2,8 @@
 # Environments and secrets
 .venv/
 .env
+.env.*
+!.env.example
 
 # Python noise
 __pycache__/

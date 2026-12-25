@@ -1,15 +1,11 @@
-import os
-
 import psycopg
-from dotenv import load_dotenv
 from pgvector.psycopg import register_vector
+
+from distillgate.config import get_settings
 
 
 def main() -> None:
-
-    load_dotenv()
-
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+    with psycopg.connect(get_settings().require_database_url()) as conn:
         register_vector(conn)  # must come after connect, before any vector I/O
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM chunks")

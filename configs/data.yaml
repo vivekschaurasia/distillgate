@@ -1,0 +1,29 @@
+# Corpus generation, chunking, router examples and splitting.
+data:
+  # generate_docs.py
+  generation:
+    model: gpt-4o-mini
+    min_words: 700
+    max_words: 900
+    max_docs_per_call: 1
+    max_completion_tokens: 8000
+
+  # chunk_docs.py
+  chunking:
+    max_words: 300
+    min_total_chunks: 150 # warn below this many chunks on a full run
+
+  # data_router.py
+  router_examples:
+    model: gpt-4o-mini
+    target_per_class: 50
+    batch_size: 10
+    temperature: 0.9
+    max_batches: 20 # safety cap per class
+
+  # split_data_router.py -- fractions must sum to 1.0
+  split:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+    seed: 42

@@ -1,8 +1,8 @@
 """Seed the `ops` schema that `sql_lookup` queries.
 
-    uv run python -m distillgate.seed_orders              # full seed
-    uv run python -m distillgate.seed_orders --limit 200  # smoke mode
-    uv run python -m distillgate.seed_orders --check      # verify, write nothing
+    uv run python -m distillgate.data.seed_orders              # full seed
+    uv run python -m distillgate.data.seed_orders --limit 200  # smoke mode
+    uv run python -m distillgate.data.seed_orders --check      # verify, write nothing
 
 Deterministic by construction: one seed drives every random choice and the
 clock is pinned to AS_OF, so two runs produce byte-identical rows. That is
@@ -18,15 +18,18 @@ docker/orders_schema.sql and prompts/orders_schema.md.
 from __future__ import annotations
 
 import argparse
-import os
 import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import psycopg
-from dotenv import load_dotenv
 
-load_dotenv()
+from distillgate.config import get_settings
+
+# The constants below are the dataset definition, not tunables: they mirror
+# docker/orders_schema.sql and prompts/world_brief.md, and changing any of them
+# changes the seeded rows. They stay in code on purpose. Only the DSN comes
+# from settings.
 
 # Pinned "now". Moving this changes every date in the seed, so treat it as
 # part of the dataset version, not as a thing to refresh casually.
@@ -453,13 +456,18 @@ def main() -> None:
     ap.add_argument(
         "--check", action="store_true", help="build the rows and print counts, write nothing"
     )
-    ap.add_argument("--dsn", default=os.environ.get("DATABASE_URL"))
+    ap.add_argument("--dsn", default=None, help="default: DATABASE_URL from .env")
     args = ap.parse_args()
 
-    if not args.check and not args.dsn:
+    dsn = args.dsn
+    if dsn is None:
+        database_url = get_settings().database_url
+        dsn = database_url.get_secret_value() if database_url is not None else None
+
+    if not args.check and not dsn:
         raise SystemExit("DATABASE_URL is not set and --dsn was not given")
 
-    counts = seed(args.dsn or "", args.limit, args.seed, dry_run=args.check)
+    counts = seed(dsn or "", args.limit, args.seed, dry_run=args.check)
     verb = "would insert" if args.check else "inserted"
     for table, n in counts.items():
         print(f"{verb:>13}  {n:>6,}  ops.{table}")

@@ -6,12 +6,14 @@ def test_package_import() -> None:
 
 def test_embedding_config() -> None:
 
-    from distillgate.config import EXPECTED_DIM, MODEL_NAME
+    from distillgate.config import get_settings
 
-    assert isinstance(MODEL_NAME, str)
-    assert len(MODEL_NAME) > 0
-    assert isinstance(EXPECTED_DIM, int)
-    assert EXPECTED_DIM > 0
+    retrieval = get_settings().retrieval
+
+    assert isinstance(retrieval.embedding_model, str)
+    assert len(retrieval.embedding_model) > 0
+    assert isinstance(retrieval.embedding_dim, int)
+    assert retrieval.embedding_dim > 0
 
 
 def test_retrieval_import() -> None:

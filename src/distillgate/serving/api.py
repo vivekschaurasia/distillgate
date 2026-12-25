@@ -2,16 +2,16 @@
 
 Run it:
 
-    uv run uvicorn distillgate.api:app --port 8000
+    uv run uvicorn distillgate.serving.api:app --port 8000
 
 Call it:
 
     curl -s localhost:8000/answer -H "Content-Type: application/json" \
          -d '{"query": "do I pay a fee to return something I opened?"}'
 
-Deliberately ugly by Phase 0 rules: the frontier model is hardcoded, there is
-no micro-batching, no tracing and no confidence threshold. P3.1 through P3.6
-rebuild this properly. The one thing it does take seriously is loading models
+Deliberately ugly by Phase 0 rules: there is no micro-batching, no tracing and
+no confidence threshold. Model names and limits come from configs/serving.yaml.
+P3.1 through P3.6 rebuild this properly. The one thing it does take seriously is loading models
 once at startup rather than per request -- doing that wrong makes every call
 four seconds slower and would hide the real latency picture.
 """
@@ -19,32 +19,21 @@ four seconds slower and would hide the real latency picture.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 
 import torch
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from distillgate.config import get_settings
 from distillgate.retrieval.retrieval import Hit, get_model, get_titles, retrieve
 
-load_dotenv()
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-ROUTER_DIR = REPO_ROOT / "models" / "router" / "best"
-
-CHAT_MODEL = "gpt-4o-mini"
-MAX_QUERY_TOKENS = 256
-DEFAULT_K = 5
-
-# The only class that triggers retrieval. Everything else is answered directly
-# by the frontier model. When the label set is realigned to the spec, this is
-# the line that changes -- rag_search retrieves, refuse_out_of_scope refuses,
-# sql_lookup queries the orders schema.
-RETRIEVAL_CLASS = "retrieval_required"
+# serving.retrieval_class is the only class that triggers retrieval. Everything
+# else is answered directly by the frontier model. When the label set is
+# realigned to the spec, that config value changes -- rag_search retrieves,
+# refuse_out_of_scope refuses, sql_lookup queries the orders schema.
 
 SYSTEM_GROUNDED = (
     "You are the Kestrel Supply Co. customer support assistant. "
@@ -72,23 +61,30 @@ _state: dict[str, Any] = {}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if not ROUTER_DIR.exists():
+    # Settings are read here, at startup, not at import -- so importing this
+    # module (as the tests do) needs no config, no .env and no checkpoint.
+    settings = get_settings()
+    cfg = settings.serving
+    router_dir = cfg.router_checkpoint
+
+    if not router_dir.exists():
         raise RuntimeError(
-            f"No router checkpoint at {ROUTER_DIR}. Run the P0.6 training script first."
+            f"No router checkpoint at {router_dir}. Run the P0.6 training script first."
         )
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = AutoModelForSequenceClassification.from_pretrained(ROUTER_DIR)
+    model = AutoModelForSequenceClassification.from_pretrained(router_dir)
     model.to(device)
     model.eval()
 
+    _state["cfg"] = cfg
     _state["device"] = device
-    _state["tokenizer"] = AutoTokenizer.from_pretrained(ROUTER_DIR)
+    _state["tokenizer"] = AutoTokenizer.from_pretrained(router_dir)
     _state["model"] = model
     # The checkpoint carries its own label map, so there is no second copy of
     # the label order to drift out of sync with training.
     _state["id2label"] = {int(k): v for k, v in model.config.id2label.items()}
-    _state["client"] = OpenAI()
+    _state["client"] = OpenAI(api_key=settings.require_openai_api_key())
 
     # Warm everything, so the first real request is not 4s slower than the second.
     get_model()
@@ -115,7 +111,9 @@ app = FastAPI(
 
 class AnswerRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
-    k: int = Field(default=DEFAULT_K, ge=1, le=20)
+    # None means "use serving.default_k". The default cannot be written here,
+    # because this class body runs at import, before settings are loaded.
+    k: int | None = Field(default=None, ge=1, le=20)
 
 
 class RouteResponse(BaseModel):
@@ -156,7 +154,7 @@ def classify(query: str) -> tuple[str, float, dict[str, float]]:
     batch = tokenizer(
         query,
         truncation=True,
-        max_length=MAX_QUERY_TOKENS,
+        max_length=_state["cfg"].max_query_tokens,
         return_tensors="pt",
     ).to(_state["device"])
 
@@ -179,7 +177,7 @@ def build_context(hits: list[Hit]) -> str:
 def ask_frontier(system: str, user: str) -> str:
     try:
         completion = _state["client"].chat.completions.create(
-            model=CHAT_MODEL,
+            model=_state["cfg"].chat_model,
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -200,7 +198,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "device": _state.get("device"),
-        "router": str(ROUTER_DIR),
+        "router": str(_state["cfg"].router_checkpoint) if "cfg" in _state else None,
         "classes": list(_state.get("id2label", {}).values()),
     }
 
@@ -218,9 +216,10 @@ def route(req: AnswerRequest) -> RouteResponse:
 
 @app.post("/answer", response_model=AnswerResponse)
 def answer(req: AnswerRequest) -> AnswerResponse:
+    cfg = _state["cfg"]
     label, confidence, _ = classify(req.query)
 
-    if label != RETRIEVAL_CLASS:
+    if label != cfg.retrieval_class:
         return AnswerResponse(
             query=req.query,
             route=label,
@@ -230,7 +229,7 @@ def answer(req: AnswerRequest) -> AnswerResponse:
             citations=[],
         )
 
-    hits = retrieve(req.query, k=req.k)
+    hits = retrieve(req.query, k=req.k if req.k is not None else cfg.default_k)
     if not hits:
         return AnswerResponse(
             query=req.query,

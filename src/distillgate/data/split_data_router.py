@@ -1,13 +1,16 @@
 import json
 from collections import Counter
 from pathlib import Path
+
 from sklearn.model_selection import train_test_split
 
-#Splitting the data
+# Splitting the data
 
 
 INPUT_PATH = Path("/home/chaurasia/distillgate/data/synthetic_examples.jsonl")
 OUT_DIR = Path("/home/chaurasia/distillgate/data/splits")
+
+
 def load_jsonl(path: Path) -> list[dict]:
     rows = []
     with path.open("r", encoding="utf-8") as f:

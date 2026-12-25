@@ -1,7 +1,7 @@
 """Find the chunks closest to a question.
 
-    uv run python src/distillgate/retrieve.py "can you ship to a PO box?"
-    uv run python src/distillgate/retrieve.py "my card was declined" -k 5
+uv run python src/distillgate/retrieve.py "can you ship to a PO box?"
+uv run python src/distillgate/retrieve.py "my card was declined" -k 5
 """
 
 import argparse
@@ -21,13 +21,14 @@ from distillgate.config import MODEL_NAME
 
 load_dotenv()
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 DOCS_PATH = REPO_ROOT / "data" / "raw" / "docs.jsonl"
 
 
 @dataclass
 class Hit:
     """One search result."""
+
     rank: int
     doc_id: str
     position: int
@@ -48,8 +49,7 @@ def get_model() -> SentenceTransformer:
     # TODO: return SentenceTransformer(MODEL_NAME, device=device)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    return SentenceTransformer(MODEL_NAME, device=device)
-
+    return SentenceTransformer(MODEL_NAME, device=str(device))
 
 
 @lru_cache(maxsize=1)
@@ -64,7 +64,7 @@ def get_titles() -> dict[str, str]:
 
     titles = {}
 
-    with open(DOCS_PATH, "r", encoding="utf-8") as file:
+    with open(DOCS_PATH, encoding="utf-8") as file:
         for line in file:
             record = json.loads(line)
             titles[record["id"]] = record["title"]
@@ -78,12 +78,13 @@ def embed_query(query: str):
     # TODO: get_model().encode([query], normalize_embeddings=True,
     #                          convert_to_numpy=True)[0]
 
-    model  = get_model()
+    model = get_model()
     converted_querry = model.encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]
     #                                    OR
-    #converted_querry = model.encode(query, normalize_embeddings=True, convert_to_numpy=True)
+    # converted_querry = model.encode(query, normalize_embeddings=True, convert_to_numpy=True)
 
     return converted_querry
+
 
 SEARCH_SQL = """
     SELECT doc_id, position, text, embedding <=> %s AS distance
@@ -99,7 +100,7 @@ def retrieve(query: str, k: int = 10) -> list[Hit]:
     titles = get_titles()
 
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        register_vector(conn)   # lets psycopg send the numpy array as a vector
+        register_vector(conn)  # lets psycopg send the numpy array as a vector
         with conn.cursor() as cur:
             cur.execute(SEARCH_SQL, (vec, k))
             rows = cur.fetchall()
@@ -114,15 +115,12 @@ def retrieve(query: str, k: int = 10) -> list[Hit]:
             rank=rank,
             doc_id=doc_id,
             position=position,
-            title=titles.get(doc_id, doc_id),
+            title=titles.get(doc_id) or doc_id,
             text=text,
-            distance=distance
+            distance=distance,
         )
         hits.append(hit)
     return hits
-
-
-    
 
 
 def main() -> None:
@@ -131,11 +129,11 @@ def main() -> None:
     #       rank, distance to 3 decimals, "doc_id:position", title,
     #       and the first ~100 characters of text
 
-    parser = argparse.ArgumentParser(description="Find the chunks closest to a question." )
+    parser = argparse.ArgumentParser(description="Find the chunks closest to a question.")
 
     parser.add_argument("query", type=str)
 
-    parser.add_argument("-k","--top-k", type=int, default=10)
+    parser.add_argument("-k", "--top-k", type=int, default=10)
 
     args = parser.parse_args()
 
@@ -143,10 +141,7 @@ def main() -> None:
 
     for hit in hits:
         print(
-            f"{hit.rank}. "
-            f"Distance: {hit.distance:.3f} | "
-            f"{hit.doc_id}:{hit.position} | "
-            f"{hit.title}"
+            f"{hit.rank}. Distance: {hit.distance:.3f} | {hit.doc_id}:{hit.position} | {hit.title}"
         )
         print(f"   {hit.text[:100]}")
 

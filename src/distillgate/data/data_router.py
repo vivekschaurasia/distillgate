@@ -81,7 +81,11 @@ def generate_for_class(label: str, description: str, target: int) -> list[dict]:
             ],
         )
 
-        for text in resp.choices[0].message.parsed.examples:
+        parsed = resp.choices[0].message.parsed
+
+        if parsed is None:
+            raise ValueError("OpenAI returned no parsed response")
+        for text in parsed.examples:
             clean = " ".join(text.split())
             key = clean.lower()
             if clean and key not in seen:

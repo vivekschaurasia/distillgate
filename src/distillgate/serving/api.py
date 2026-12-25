@@ -29,11 +29,11 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-from distillgate.retrival import Hit, get_model, get_titles, retrieve
+from distillgate.retrieval.retrieval import Hit, get_model, get_titles, retrieve
 
 load_dotenv()
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 ROUTER_DIR = REPO_ROOT / "models" / "router" / "best"
 
 CHAT_MODEL = "gpt-4o-mini"
@@ -68,6 +68,7 @@ _state: dict[str, Any] = {}
 # --------------------------------------------------------------------------
 # startup / shutdown
 # --------------------------------------------------------------------------
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -111,6 +112,7 @@ app = FastAPI(
 # schemas
 # --------------------------------------------------------------------------
 
+
 class AnswerRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     k: int = Field(default=DEFAULT_K, ge=1, le=20)
@@ -144,6 +146,7 @@ class AnswerResponse(BaseModel):
 # pieces
 # --------------------------------------------------------------------------
 
+
 def classify(query: str) -> tuple[str, float, dict[str, float]]:
     """Return (label, confidence, full distribution) for one query."""
     tokenizer = _state["tokenizer"]
@@ -169,8 +172,7 @@ def classify(query: str) -> tuple[str, float, dict[str, float]]:
 def build_context(hits: list[Hit]) -> str:
     """Number the chunks so the model can cite them as [1], [2], ..."""
     return "\n\n".join(
-        f"[{hit.rank}] {hit.title} ({hit.doc_id}:{hit.position})\n{hit.text}"
-        for hit in hits
+        f"[{hit.rank}] {hit.title} ({hit.doc_id}:{hit.position})\n{hit.text}" for hit in hits
     )
 
 
@@ -191,6 +193,7 @@ def ask_frontier(system: str, user: str) -> str:
 # --------------------------------------------------------------------------
 # endpoints
 # --------------------------------------------------------------------------
+
 
 @app.get("/health")
 def health() -> dict[str, Any]:
